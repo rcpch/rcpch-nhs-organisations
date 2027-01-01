@@ -69,7 +69,9 @@ out-of-band Azure job definition. A job that predates the `reconcile_ods`
 migration (and still carried the legacy `ods_change_report` command) is healed
 automatically on the next run; setting the same command is a no-op. This needs
 the GitHub OIDC identity to have the **Container Apps Jobs Contributor** role on
-the job (already required to start it).
+the job (already required to start it). The CLI's YAML update also reads the
+job's secrets to preserve them, so the identity needs
+`Microsoft.App/jobs/listSecrets/action` permission.
 
 ## How the report reaches the issue
 
