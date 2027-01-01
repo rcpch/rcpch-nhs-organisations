@@ -63,13 +63,15 @@ queue** (`--queue`) and **raises the notification issue** (`--upload-blob`). A
 reviewer then works the `PendingOdsChange` changelist in the admin.
 
 The command the job runs is **re-asserted by the workflow on every run** (an
-`az containerapp job update --command` step before the job is started), so the
+`az containerapp job update --yaml` step before the job is started), so the
 workflow YAML is the source of truth for the monthly command rather than the
 out-of-band Azure job definition. A job that predates the `reconcile_ods`
 migration (and still carried the legacy `ods_change_report` command) is healed
 automatically on the next run; setting the same command is a no-op. This needs
 the GitHub OIDC identity to have the **Container Apps Jobs Contributor** role on
-the job (already required to start it).
+the job (already required to start it). The CLI's YAML update also reads the
+job's secrets to preserve them, so the identity needs
+`Microsoft.App/jobs/listSecrets/action` permission.
 
 ## How the report reaches the issue
 
@@ -118,8 +120,13 @@ az containerapp job create \
         ODS_REPORT_STORAGE_ACCOUNT_NAME=<storage-account-name> \
         ODS_REPORT_CONTAINER_NAME=ods-change-reports \
     --command "python" "manage.py" "reconcile_ods" \
-        "--mode" "incremental" "--dry-run" "--queue" "--upload-blob"
+    --args=--help
 ```
+
+The initial `--help` argument prevents an accidental reconciliation if the job
+is started before the workflow runs. The workflow replaces the command and
+clears these arguments before starting the job. Do not start it manually before
+that first workflow run.
 
 The env vars the job needs (from `settings.py` and `ods_update.py`):
 `RCPCH_NHS_ORGANISATIONS_SECRET_KEY`, `POSTGRES_DB`, `POSTGRES_USER`,
@@ -191,4 +198,4 @@ Actions tab (`workflow_dispatch`).
 | Job log shows "SystemCheckError: System check identified some issues" | A Django system check is failing at startup (e.g. `4_0.E001` — `CSRF_TRUSTED_ORIGINS` values must start with `http://` or `https://`). This kills `manage.py` before the command runs. Check `DJANGO_CSRF_TRUSTED_ORIGINS` and `DJANGO_ALLOWED_HOSTS` on the job's env vars. |
 | Workflow fails at "Start ODS change detection job" | The job does not exist (create it — see one-off setup) or its name does not match `ods-change-detection`. |
 | Workflow shows status "unknown" | The `az containerapp job execution show` output was corrupted by stderr warnings mixed into the JSON. Fixed by capturing stdout and stderr separately. |
-| Issue opened but no rows in the review queue | The job ran without `--queue`. The workflow now re-asserts `--queue` via `az containerapp job update --command` before each run, so this should self-heal; if it persists, check that the enforce-command step succeeded. |
+| Issue opened but no rows in the review queue | The job ran without `--queue`. The workflow now re-asserts `--queue` via `az containerapp job update --yaml` before each run, so this should self-heal; if it persists, check that the enforce-command step succeeded. |
